@@ -10,3 +10,7 @@ run_worker_first = ["/api/*"]
 [[kv_namespaces]]
 binding = "PHONE_KV"
 id = "d9297eb91d7c40ceaa2c4c303522d014"
+
+# Jede volle Stunde: Erinnerung am Abend verschicken (Uhrzeit pro Person in der App einstellbar)
+[triggers]
+crons = ["0 * * * *"]

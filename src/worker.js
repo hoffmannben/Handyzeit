@@ -1,5 +1,5 @@
 // Worker-Einstieg: /api/* geht an die API, alles andere liefert Cloudflare aus ./public
-import { onRequest } from './api.js';
+import { onRequest, sendReminders } from './api.js';
 
 export default {
   async fetch(request, env) {
@@ -9,5 +9,9 @@ export default {
       return onRequest({ request, env, params: { path } });
     }
     return env.ASSETS.fetch(request);
+  },
+  // Cron (siehe wrangler.toml): jede volle Stunde Erinnerungen prüfen
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(sendReminders(env));
   },
 };
