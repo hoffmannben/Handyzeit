@@ -1,0 +1,8 @@
+name = "handyzeit"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "public"
+
+[[kv_namespaces]]
+binding = "PHONE_KV"
+# Die ID bekommst du von: npx wrangler kv namespace create PHONE_KV
+id = "HIER_KV_ID_EINTRAGEN"

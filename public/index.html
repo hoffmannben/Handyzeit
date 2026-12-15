@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handyzeit – wir zwei</title>
+<style>
+  :root {
+    --bg: #0f1419; --card: #182028; --line: #26323d; --text: #e8eef3; --muted: #8fa1b0;
+    --a: #5eb8ff; --b: #ffb454; --good: #5fd39a; --bad: #ff7a7a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+  header h1 { font-size: 18px; margin: 0; }
+  nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  nav a { color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; font-size: 14px; }
+  nav a.active, nav a:hover { color: var(--text); background: var(--card); }
+  main { max-width: 860px; margin: 0 auto; padding: 16px; }
+  h2 { font-size: 20px; margin: 8px 0 14px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; min-width: 0; }
+  .card.a { border-top: 3px solid var(--a); }
+  .card.b { border-top: 3px solid var(--b); }
+  .card h3 { margin: 0 0 6px; font-size: 16px; display: flex; justify-content: space-between; gap: 6px; }
+  .big { font-size: clamp(22px, 6vw, 34px); font-weight: 700; line-height: 1.1; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .row { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .row:first-of-type { border-top: 0; }
+  .good { color: var(--good); } .bad { color: var(--bad); }
+  .bars { display: flex; align-items: flex-end; gap: 4px; height: 70px; margin-top: 10px; }
+  .bar { flex: 1; background: var(--line); border-radius: 4px 4px 0 0; min-height: 3px; position: relative; }
+  .a .bar.has { background: var(--a); } .b .bar.has { background: var(--b); }
+  .bar-labels { display: flex; gap: 4px; }
+  .bar-labels span { flex: 1; text-align: center; font-size: 10px; color: var(--muted); }
+  label { display: block; margin: 12px 0 4px; font-size: 14px; color: var(--muted); }
+  input, select, button { font: inherit; }
+  input { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  input[type=range] { padding: 0; }
+  input[type=checkbox] { width: auto; }
+  button { padding: 10px 16px; border-radius: 10px; border: 0; background: var(--a); color: #06121c; font-weight: 600; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  button.small { padding: 4px 10px; font-size: 13px; }
+  .flex { display: flex; gap: 8px; align-items: center; }
+  .flex > * { flex: 1; }
+  .msg { margin: 10px 0; padding: 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-size: 14px; }
+  .msg.err { border-color: var(--bad); color: var(--bad); }
+  .act { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .act .info { flex: 1; min-width: 0; }
+  .act .when { text-align: right; font-size: 14px; white-space: nowrap; }
+  .tag { display: inline-block; font-size: 11px; background: var(--bg); border-radius: 6px; padding: 1px 6px; color: var(--muted); }
+  .stack > * + * { margin-top: 12px; }
+  .center { max-width: 420px; margin: 40px auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📵 Handyzeit</h1>
+  <nav id="nav"></nav>
+</header>
+<main id="app">Lade …</main>
+
+<script>
+// ---------- Katalog (grobe Richtwerte in Stunden, kein Anspruch auf Genauigkeit) ----------
+const CATALOG = [
+  { id: 'book',    name: 'Ein Buch lesen',                 hours: 6 },
+  { id: 'run5k',   name: 'Vom Sofa auf 5 km laufen',       hours: 15 },
+  { id: 'sql',     name: 'SQL-Grundlagen',                 hours: 30 },
+  { id: 'python',  name: 'Python-Grundlagen',              hours: 60 },
+  { id: 'guitar',  name: 'Gitarre: erste Songs spielen',   hours: 50 },
+  { id: 'draw',    name: 'Zeichnen: Grundlagen',           hours: 40 },
+  { id: 'a2',      name: 'Fremdsprache bis ca. A2',        hours: 150 },
+  { id: 'touch',   name: '10-Finger-System',               hours: 20 },
+  { id: 'cook',    name: '20 neue Rezepte kochen',         hours: 25 },
+  { id: 'fitness', name: 'Kraftsport-Routine aufbauen',    hours: 40 },
+  { id: 'meditate',name: '30 Tage Meditation (je 20 min)', hours: 10 },
+  { id: 'friends', name: 'Zeit mit Freunden (Treffen)',    hours: 2 },
+];
+const AWAKE_MIN = 16 * 60;
+
+// ---------- State ----------
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let auth = null;
+try { auth = JSON.parse(localStorage.getItem('ht_auth')); } catch (e) {}
+let data = { a: null, b: null };
+let msg = null;
+let calcMin = null;
+
+const todayStr = () => new Date().toLocaleDateString('sv-SE');
+const addDays = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toLocaleDateString('sv-SE'); };
+const fmt = (m) => { m = Math.round(m); const s = m < 0 ? '−' : ''; m = Math.abs(m); return m >= 60 ? `${s}${Math.floor(m / 60)} h ${m % 60} min` : `${s}${m} min`; };
+const fmtLong = (m) => { const neg = m < 0; m = Math.abs(Math.round(m)); const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60); const out = d > 0 ? `${d} T ${h} h` : fmt(m); return (neg ? '−' : '') + out; };
+const other = () => (auth.slot === 'a' ? 'b' : 'a');
+
+async function post(action, body) {
+  const r = await fetch('/api/' + action, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Fehler');
+  return j;
+}
+async function refresh() {
+  try { const r = await fetch('/api/state', { cache: 'no-store' }); data = await r.json(); } catch (e) {}
+}
+const authed = (extra) => ({ slot: auth.slot, pin: auth.pin, ...extra });
+
+// ---------- Berechnungen ----------
+function gained(u) { return Object.values(u.entries).reduce((s, m) => s + (u.baselineMin - m), 0); }
+function lastDays(u, n) { const t = todayStr(); return Array.from({ length: n }, (_, i) => { const d = addDays(t, i - (n - 1)); return { d, m: u.entries[d] }; }); }
+function avg(u, n) { const v = lastDays(u, n).filter((x) => x.m !== undefined); return v.length ? v.reduce((s, x) => s + x.m, 0) / v.length : null; }
+function streak(u) { let t = todayStr(), n = 0; if (u.entries[t] === undefined) t = addDays(t, -1); while (u.entries[t] !== undefined && u.entries[t] <= u.goalMin) { n++; t = addDays(t, -1); } return n; }
+
+// ---------- Views ----------
+function viewLogin() {
+  const slotBtn = (s) => data[s]
+    ? `<button class="ghost" data-act="pick" data-slot="${s}">Ich bin ${esc(data[s].name)}</button>`
+    : `<button data-act="pick" data-slot="${s}">Neu anlegen (Platz ${s === 'a' ? 1 : 2})</button>`;
+  const picked = window._pick;
+  let form = '';
+  if (picked) {
+    const isNew = !data[picked];
+    form = `<div class="card stack"><div>${isNew ? 'Lege dich an:' : 'Anmelden als <b>' + esc(data[picked].name) + '</b>'}</div>
+      ${isNew ? '<label>Dein Name</label><input id="in-name" maxlength="30">' : ''}
+      <label>PIN (mind. 4 Zeichen)</label><input id="in-pin" type="password" autocomplete="off">
+      <button data-act="${isNew ? 'join' : 'login'}">${isNew ? 'Anlegen' : 'Anmelden'}</button></div>`;
+  }
+  return `<div class="center stack"><h2>Wer bist du?</h2>
+    <p class="muted">Ihr seid zu zweit. Jeder legt sich einmal mit Name und PIN an – danach seht ihr gegenseitig eure Handyzeit.</p>
+    ${msg ? `<div class="msg err">${esc(msg)}</div>` : ''}
+    <div class="flex">${slotBtn('a')}${slotBtn('b')}</div>${form}</div>`;
+}
+
+function personCard(slot) {
+  const u = data[slot];
+  if (!u) return `<div class="card ${slot}"><h3>Platz ${slot === 'a' ? 1 : 2}</h3><div class="muted">Noch nicht angelegt.</div></div>`;
+  const t = todayStr(), today = u.entries[t], a7 = avg(u, 7), g = gained(u);
+  const days = lastDays(u, 7);
+  const max = Math.max(u.baselineMin, ...days.map((x) => x.m || 0), 1);
+  const bars = days.map((x) => `<div class="bar ${x.m !== undefined ? 'has' : ''}" style="height:${x.m !== undefined ? Math.max(4, (x.m / max) * 100) : 4}%" title="${x.d}: ${x.m !== undefined ? fmt(x.m) : '–'}"></div>`).join('');
+  const labels = days.map((x) => `<span>${['So','Mo','Di','Mi','Do','Fr','Sa'][new Date(x.d + 'T12:00:00').getDay()]}</span>`).join('');
+  const me = auth.slot === slot ? ' <span class="tag">du</span>' : '';
+  return `<div class="card ${slot}">
+    <h3><span>${esc(u.name)}${me}</span></h3>
+    <div class="muted">Heute</div>
+    <div class="big ${today !== undefined && today <= u.goalMin ? 'good' : ''}">${today !== undefined ? fmt(today) : '–'}</div>
+    <div class="bars">${bars}</div><div class="bar-labels">${labels}</div>
+    <div style="margin-top:10px">
+      <div class="row"><span>Ø 7 Tage</span><b>${a7 !== null ? fmt(a7) : '–'}</b></div>
+      <div class="row"><span>Ziel / Tag</span><b>${fmt(u.goalMin)}</b></div>
+      <div class="row"><span>Gewonnen</span><b class="${g >= 0 ? 'good' : 'bad'}">${fmtLong(g)}</b></div>
+      <div class="row"><span>Serie im Ziel</span><b>${streak(u)} 🔥</b></div>
+    </div></div>`;
+}
+
+function viewStart() {
+  const A = data.a, B = data.b;
+  let duel = '';
+  if (A && B) {
+    const aa = avg(A, 7), bb = avg(B, 7);
+    if (aa !== null && bb !== null) {
+      const diff = Math.abs(aa - bb);
+      const lead = aa < bb ? A.name : B.name;
+      duel = `<div class="msg">Letzte 7 Tage: <b>${esc(lead)}</b> liegt ${fmt(diff)} pro Tag vorn.</div>`;
+    }
+  }
+  const todayHint = data[auth.slot].entries[todayStr()] === undefined ? `<div class="msg">Heute noch nichts eingetragen. <a href="#/eintragen" style="color:var(--a)">Jetzt eintragen →</a></div>` : '';
+  return `<h2>Wir zwei</h2><div class="grid2">${personCard('a')}${personCard('b')}</div>${duel}${todayHint}`;
+}
+
+function viewEntry() {
+  const me = data[auth.slot], t = todayStr();
+  const cur = me.entries[t];
+  const recent = Object.keys(me.entries).sort().reverse().slice(0, 14)
+    .map((d) => `<div class="row"><span>${d}</span><span>${fmt(me.entries[d])} <button class="ghost small" data-act="del" data-date="${d}">✕</button></span></div>`).join('');
+  return `<h2>Eintragen</h2>
+    <div class="card stack">
+      <p class="muted">Bildschirmzeit aus iPhone („Bildschirmzeit“) oder Android („Digitales Wohlbefinden“) ablesen und hier eintragen.</p>
+      <div><label>Datum</label><input id="e-date" type="date" value="${t}" max="${t}"></div>
+      <div class="flex"><div><label>Stunden</label><input id="e-h" type="number" min="0" max="24" value="${cur !== undefined ? Math.floor(cur / 60) : 0}"></div>
+      <div><label>Minuten</label><input id="e-m" type="number" min="0" max="59" value="${cur !== undefined ? cur % 60 : 0}"></div></div>
+      <button data-act="save-entry">Speichern</button>
+    </div>
+    ${msg ? `<div class="msg">${esc(msg)}</div>` : ''}
+    <h2 style="margin-top:24px">Letzte Einträge</h2><div class="card">${recent || '<span class="muted">Noch keine Einträge.</span>'}</div>`;
+}
+
+function viewLife() {
+  const me = data[auth.slot], o = data[other()];
+  const g = gained(me);
+  const recent = lastDays(me, 14).filter((x) => x.m !== undefined);
+  const dailySave = recent.length ? recent.reduce((s, x) => s + (me.baselineMin - x.m), 0) / recent.length : me.baselineMin - me.goalMin;
+  const perYear = dailySave * 365;
+  const goalYear = (me.baselineMin - me.goalMin) * 365;
+  return `<h2>Gewonnene Lebenszeit</h2>
+    <div class="card stack">
+      <div class="muted">Bisher gewonnen (Ausgangswert ${fmt(me.baselineMin)} − tatsächlich)</div>
+      <div class="big ${g >= 0 ? 'good' : 'bad'}">${fmtLong(g)}</div>
+      <div class="row"><span>Ø Ersparnis (letzte 14 Tage mit Eintrag)</span><b>${fmt(dailySave)} / Tag</b></div>
+      <div class="row"><span>Hochgerechnet auf ein Jahr</span><b>${Math.round(perYear / 60)} h ≈ ${(perYear / AWAKE_MIN).toFixed(1)} wache Tage</b></div>
+      <div class="row"><span>Wenn du dein Ziel hältst (${fmt(me.goalMin)} / Tag)</span><b>${Math.round(goalYear / 60)} h pro Jahr</b></div>
+      <div class="muted">„Wache Tage“ = Stunden geteilt durch 16 h Wachzeit pro Tag.</div>
+    </div>
+    ${o ? `<div class="card" style="margin-top:10px"><div class="muted">${esc(o.name)} hat bisher gewonnen</div><div class="big ${gained(o) >= 0 ? 'good' : 'bad'}">${fmtLong(gained(o))}</div></div>` : ''}
+    <p style="margin-top:14px"><a href="#/aktivitaeten" style="color:var(--a)">Was kann ich damit machen? →</a></p>`;
+}
+
+function viewActivities() {
+  const me = data[auth.slot];
+  if (calcMin === null) calcMin = Math.max(15, Math.min(240, me.baselineMin - me.goalMin || 60));
+  const chosen = new Set(me.activities.map((a) => a.id));
+  const all = [...CATALOG, ...me.activities.filter((a) => !CATALOG.some((c) => c.id === a.id))];
+  const rows = all.map((a) => {
+    const weeks = (a.hours * 60) / calcMin / 7;
+    const when = weeks < 1 ? `${Math.max(1, Math.ceil((a.hours * 60) / calcMin))} Tage` : `${weeks.toFixed(1)} Wochen`;
+    return `<div class="act"><input type="checkbox" data-act="toggle" data-id="${esc(a.id)}" ${chosen.has(a.id) ? 'checked' : ''}>
+      <div class="info"><div>${esc(a.name)}</div><div class="muted">ca. ${a.hours} h Aufwand</div></div>
+      <div class="when">${when}</div></div>`;
+  }).join('');
+  const picked = me.activities.reduce((s, a) => s + a.hours, 0);
+  const yearH = (calcMin * 365) / 60;
+  return `<h2>Was könnte ich stattdessen tun?</h2>
+    <div class="card stack">
+      <label style="margin-top:0">Täglich gesparte Zeit: <b>${fmt(calcMin)}</b></label>
+      <input id="calc" type="range" min="15" max="240" step="15" value="${calcMin}">
+      <div class="muted">Pro Jahr sind das ca. <b>${Math.round(yearH)} h</b>. Mein Plan (angehakt): ${picked} h = ca. ${((picked * 60) / calcMin / 7).toFixed(1)} Wochen.</div>
+    </div>
+    <div class="card" style="margin-top:10px">${rows}</div>
+    <div class="card stack" style="margin-top:10px"><div>Eigene Aktivität</div>
+      <div class="flex"><input id="c-name" placeholder="z. B. Klavier üben" maxlength="60"><input id="c-h" type="number" min="1" placeholder="Stunden"></div>
+      <button class="ghost" data-act="add-custom">Hinzufügen</button></div>
+    <p class="muted">Aufwände sind grobe Richtwerte und je nach Person sehr unterschiedlich.</p>`;
+}
+
+function viewSettings() {
+  const me = data[auth.slot];
+  return `<h2>Einstellungen</h2><div class="card stack">
+    <div><label>Name</label><input id="s-name" value="${esc(me.name)}" maxlength="30"></div>
+    <div><label>Ausgangswert: Minuten pro Tag, die du bisher am Handy warst</label><input id="s-base" type="number" min="0" max="1440" value="${me.baselineMin}"></div>
+    <div><label>Ziel: Minuten pro Tag</label><input id="s-goal" type="number" min="0" max="1440" value="${me.goalMin}"></div>
+    <button data-act="save-settings">Speichern</button>
+    ${msg ? `<div class="msg">${esc(msg)}</div>` : ''}
+    <button class="ghost" data-act="logout">Abmelden</button></div>`;
+}
+
+// ---------- Rendering ----------
+const ROUTES = { '': ['Start', viewStart], eintragen: ['Eintragen', viewEntry], lebenszeit: ['Lebenszeit', viewLife], aktivitaeten: ['Aktivitäten', viewActivities], einstellungen: ['Einstellungen', viewSettings] };
+const route = () => (location.hash.replace(/^#\/?/, '') || '');
+
+function render() {
+  if (!auth || !data[auth.slot]) { $('#nav').innerHTML = ''; $('#app').innerHTML = viewLogin(); return; }
+  const r = route(), cur = ROUTES[r] ? r : '';
+  $('#nav').innerHTML = Object.entries(ROUTES).map(([k, [label]]) => `<a href="#/${k}" class="${k === cur ? 'active' : ''}">${label}</a>`).join('');
+  // Eingaben nicht beim Hintergrund-Sync überschreiben
+  if (document.activeElement && /INPUT/.test(document.activeElement.tagName) && document.activeElement.type !== 'checkbox' && window._syncing) return;
+  $('#app').innerHTML = ROUTES[cur][1]();
+}
+
+async function guarded(fn) { try { msg = null; await fn(); } catch (e) { msg = e.message; } await refresh(); render(); }
+
+document.addEventListener('click', (ev) => {
+  const el = ev.target.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act;
+  if (act === 'pick') { window._pick = el.dataset.slot; msg = null; render(); }
+  if (act === 'join') guarded(async () => {
+    const slot = window._pick, pin = $('#in-pin').value;
+    await post('join', { slot, name: $('#in-name').value, pin });
+    auth = { slot, pin }; localStorage.setItem('ht_auth', JSON.stringify(auth));
+  });
+  if (act === 'login') guarded(async () => {
+    const slot = window._pick, pin = $('#in-pin').value;
+    await post('login', { slot, pin });
+    auth = { slot, pin }; localStorage.setItem('ht_auth', JSON.stringify(auth));
+  });
+  if (act === 'logout') { localStorage.removeItem('ht_auth'); auth = null; window._pick = null; render(); }
+  if (act === 'save-entry') guarded(async () => {
+    const minutes = (parseInt($('#e-h').value, 10) || 0) * 60 + (parseInt($('#e-m').value, 10) || 0);
+    await post('entry', authed({ date: $('#e-date').value, minutes }));
+    msg = 'Gespeichert ✓';
+  });
+  if (act === 'del') guarded(() => post('entry', authed({ date: el.dataset.date, minutes: null })));
+  if (act === 'save-settings') guarded(async () => {
+    await post('settings', authed({ patch: { name: $('#s-name').value, baselineMin: parseInt($('#s-base').value, 10), goalMin: parseInt($('#s-goal').value, 10) } }));
+    msg = 'Gespeichert ✓';
+  });
+  if (act === 'add-custom') guarded(async () => {
+    const name = $('#c-name').value.trim(), hours = parseFloat($('#c-h').value);
+    if (!name || !(hours > 0)) throw new Error('Name und Stunden angeben');
+    const me = data[auth.slot];
+    await post('settings', authed({ patch: { activities: [...me.activities, { id: 'c' + Date.now(), name, hours }] } }));
+  });
+});
+
+document.addEventListener('change', (ev) => {
+  const el = ev.target;
+  if (el.dataset && el.dataset.act === 'toggle') {
+    const me = data[auth.slot], id = el.dataset.id;
+    const known = [...CATALOG, ...me.activities];
+    const item = known.find((a) => a.id === id);
+    const list = el.checked ? [...me.activities.filter((a) => a.id !== id), item] : me.activities.filter((a) => a.id !== id);
+    guarded(() => post('settings', authed({ patch: { activities: list } })));
+  }
+});
+document.addEventListener('input', (ev) => {
+  if (ev.target.id === 'calc') { calcMin = parseInt(ev.target.value, 10); const y = $('#app'); const pos = ev.target.value; y.innerHTML = viewActivities(); const r = $('#calc'); r.focus(); r.value = pos; }
+});
+
+window.addEventListener('hashchange', () => { msg = null; render(); });
+
+// ---------- Start + Sync ----------
+(async function init() {
+  await refresh();
+  if (auth && !data[auth.slot]) { auth = null; localStorage.removeItem('ht_auth'); }
+  render();
+  setInterval(async () => { window._syncing = true; await refresh(); render(); window._syncing = false; }, 30000);
+})();
+</script>
+</body>
+</html>
