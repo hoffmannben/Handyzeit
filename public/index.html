@@ -2,7 +2,10 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Handyzeit – wir zwei</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
@@ -21,7 +24,13 @@
   header h1 { font-size: 18px; margin: 0; }
   nav { display: flex; gap: 4px; flex-wrap: wrap; }
   nav a { color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; font-size: 14px; }
-  nav a.active, nav a:hover { color: var(--text); background: var(--card); }
+  nav a.active { color: var(--text); background: var(--card); }
+  @media (hover: hover) { nav a:hover { color: var(--text); background: var(--card); } }
+  html { -webkit-tap-highlight-color: transparent; }
+  body { overscroll-behavior-y: none; }
+  input[type=checkbox], input[type=range] { accent-color: var(--a); }
+  input[type=checkbox] { width: 20px; height: 20px; flex: 0 0 auto; }
+  .tabbar { display: none; }
   main { max-width: 860px; margin: 0 auto; padding: 16px; }
   h2 { font-size: 20px; margin: 8px 0 14px; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -69,6 +78,51 @@
   .tag { display: inline-block; font-size: 11px; background: var(--bg); border-radius: 6px; padding: 1px 6px; color: var(--muted); }
   .stack > * + * { margin-top: 12px; }
   .center { max-width: 420px; margin: 40px auto; }
+
+  /* ---------- Handy-Ansicht ---------- */
+  @media (max-width: 640px) {
+    header { justify-content: center; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: rgba(15,20,25,.88); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+    header nav { display: none; }
+    main { padding: 12px 12px calc(88px + env(safe-area-inset-bottom)); }
+    h2 { font-size: 19px; margin: 6px 2px 10px; }
+    .grid2 { gap: 8px; }
+    .card { padding: 12px; border-radius: 16px; }
+    .card h3 { font-size: 15px; }
+    .card h3 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .big { font-size: 26px; }
+    .row { font-size: 12.5px; padding: 5px 0; }
+    .row b { white-space: nowrap; }
+    .act .muted { white-space: nowrap; }
+    .card h3 .tag { vertical-align: 2px; }
+    .card h3 { line-height: 1.3; }
+    .bars { height: 52px; gap: 3px; }
+    button { min-height: 46px; border-radius: 12px; }
+    button.small { min-height: 38px; padding: 6px 12px; }
+    input { padding: 12px; border-radius: 12px; font-size: 16px; }
+    input[type=checkbox] { width: 24px; height: 24px; }
+    .center { margin: 24px auto; }
+    .center .flex { flex-direction: column; align-items: stretch; }
+    .act { padding: 12px 0; }
+    .act .when { font-size: 13px; }
+    .logrow input { width: 84px; }
+    .cat summary { padding: 14px; }
+    .msg { border-radius: 12px; }
+    .tabbar {
+      display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+      background: rgba(24,32,40,.92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--line);
+    }
+    .tabbar a {
+      flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px;
+      padding: 6px 2px; color: var(--muted); text-decoration: none; font-size: 10.5px; border-radius: 12px; position: relative;
+    }
+    .tabbar a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tabbar svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .tabbar a.active { color: var(--a); }
+    .tabbar a.active::before { content: ''; position: absolute; top: -7px; width: 22px; height: 3px; border-radius: 0 0 3px 3px; background: var(--a); }
+    .tabbar a:active { background: rgba(255,255,255,.05); }
+  }
 </style>
 </head>
 <body>
@@ -77,6 +131,7 @@
   <nav id="nav"></nav>
 </header>
 <main id="app">Lade …</main>
+<nav id="tabbar" class="tabbar"></nav>
 
 <script>
 // ---------- Katalog (grobe Richtwerte in Stunden, kein Anspruch auf Genauigkeit) ----------
@@ -221,7 +276,7 @@ function personCard(slot) {
       <div class="row"><span>Ziel / Tag</span><b>${fmt(u.goalMin)}</b></div>
       <div class="row"><span>Gewonnen</span><b class="${g >= 0 ? 'good' : 'bad'}">${fmtLong(g)}</b></div>
       <div class="row"><span>Serie im Ziel</span><b>${streak(u)} 🔥</b></div>
-      <div class="row"><span>In Aktivitäten (7 T.)</span><b>${fmt(investedSince(u, 7))}</b></div>
+      <div class="row"><span>Aktivitäten 7 T.</span><b>${fmt(investedSince(u, 7))}</b></div>
     </div></div>`;
 }
 
@@ -374,13 +429,24 @@ function viewSettings() {
 }
 
 // ---------- Rendering ----------
+const ICONS = {
+  '': '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
+  eintragen: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  lebenszeit: '<path d="M6 3h12M6 21h12"/><path d="M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/>',
+  aktivitaeten: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
+  partner: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2c2 .7 3.5 2.7 3.5 5.8"/>',
+  einstellungen: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M2.5 12h3M18.5 12h3M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/>',
+};
+const SHORT = { '': 'Start', eintragen: 'Eintragen', lebenszeit: 'Zeit', aktivitaeten: 'Aktivitäten', einstellungen: 'Profil' };
 const ROUTES = { '': ['Start', viewStart], eintragen: ['Eintragen', viewEntry], lebenszeit: ['Lebenszeit', viewLife], aktivitaeten: ['Aktivitäten', viewActivities], partner: [null, viewPartner], einstellungen: ['Einstellungen', viewSettings] };
+const partnerName = () => (data[other()] ? data[other()].name : 'Der andere');
 const route = () => (location.hash.replace(/^#\/?/, '') || '');
 
 function render() {
-  if (!auth || !data[auth.slot]) { $('#nav').innerHTML = ''; $('#app').innerHTML = viewLogin(); return; }
+  if (!auth || !data[auth.slot]) { $('#nav').innerHTML = ''; $('#tabbar').innerHTML = ''; $('#app').innerHTML = viewLogin(); return; }
   const r = route(), cur = ROUTES[r] ? r : '';
-  $('#nav').innerHTML = Object.entries(ROUTES).map(([k, [label]]) => `<a href="#/${k}" class="${k === cur ? 'active' : ''}">${esc(label || (data[other()] ? data[other()].name : 'Der andere'))}</a>`).join('');
+  $('#nav').innerHTML = Object.entries(ROUTES).map(([k, [label]]) => `<a href="#/${k}" class="${k === cur ? 'active' : ''}">${esc(label || partnerName())}</a>`).join('');
+  $('#tabbar').innerHTML = Object.keys(ROUTES).map((k) => `<a href="#/${k}" class="${k === cur ? 'active' : ''}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg><span>${esc(SHORT[k] || partnerName())}</span></a>`).join('');
   // Eingaben nicht beim Hintergrund-Sync überschreiben
   if (document.activeElement && /INPUT/.test(document.activeElement.tagName) && document.activeElement.type !== 'checkbox' && window._syncing) return;
   $('#app').innerHTML = ROUTES[cur][1]();
@@ -460,7 +526,7 @@ document.addEventListener('toggle', (ev) => {
   if (d.open) openCats.add(d.dataset.cat); else openCats.delete(d.dataset.cat);
 }, true);
 
-window.addEventListener('hashchange', () => { msg = null; render(); });
+window.addEventListener('hashchange', () => { msg = null; render(); window.scrollTo(0, 0); });
 
 // ---------- Start + Sync ----------
 (async function init() {
