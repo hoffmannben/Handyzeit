@@ -1,31 +1,27 @@
 # Handyzeit – wir zwei
 
 Kleine Web-App für zwei Personen: Handyzeit eintragen, gewonnene Lebenszeit sehen, Alternativen planen.
-Hosting: Cloudflare Pages + Pages Functions. Speicher: Workers KV.
+Hosting: Cloudflare Worker mit statischen Dateien (Workers Assets). Speicher: Workers KV.
 
 ## Lokal testen
 
 ```bash
-npx wrangler pages dev
+npx wrangler dev
 ```
 
 Läuft mit lokalem, simuliertem KV (Binding `PHONE_KV`), die ID in `wrangler.toml` ist dafür egal.
 
 ## Deployen
 
-```bash
-npx wrangler login
-npx wrangler kv namespace create PHONE_KV      # gibt eine id aus -> in wrangler.toml eintragen
-npx wrangler pages project create handyzeit --production-branch main
-npx wrangler pages deploy
-```
-
-Falls das KV-Binding im Dashboard nicht automatisch greift: Pages-Projekt -> Settings -> Bindings -> KV namespace -> Variable `PHONE_KV`.
+Mit GitHub verbunden (Workers Builds): jeder Push auf `main` deployt automatisch mit `npx wrangler deploy`.
+Manuell: `npx wrangler login` und dann `npx wrangler deploy`.
+Die KV-ID steht in `wrangler.toml`; neu anlegen mit `npx wrangler kv namespace create PHONE_KV`.
 
 ## Aufbau
 
 - `public/index.html`: komplette Oberfläche (Start, Eintragen, Lebenszeit, Aktivitäten, Einstellungen)
-- `functions/api/[[path]].js`: API (`GET /api/state`, `POST /api/join|login|entry|settings`)
+- `src/worker.js`: Einstieg, leitet `/api/*` an die API weiter
+- `src/api.js`: API (`GET /api/state`, `POST /api/join|login|entry|settings`)
 - KV-Keys: `user:a` und `user:b` (je Person: Name, PIN-Hash, Ausgangswert, Ziel, Einträge, Aktivitäten)
 
 ## Hinweise
