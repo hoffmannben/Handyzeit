@@ -101,6 +101,20 @@ export async function onRequest({ request, env, params }) {
       return json({ ok: true });
     }
 
+    // Eigene PIN ändern (alte PIN nötig) oder PIN der anderen Person zurücksetzen (eigene PIN nötig)
+    if (action === 'change-pin' || action === 'reset-partner') {
+      const { newPin } = body;
+      if (typeof newPin !== 'string' || newPin.length < 4 || newPin.length > 64)
+        return json({ error: 'Neue PIN muss mindestens 4 Zeichen haben' }, 400);
+      const target = action === 'change-pin' ? slot : slot === 'a' ? 'b' : 'a';
+      const tUser = action === 'change-pin' ? user : await load(env, target);
+      if (!tUser) return json({ error: 'Die andere Person ist noch nicht angelegt' }, 404);
+      tUser.salt = randomSalt();
+      tUser.pinHash = await sha(tUser.salt + newPin);
+      await save(env, target, tUser);
+      return json({ ok: true });
+    }
+
     if (action === 'settings') {
       const p = body.patch || {};
       if ('name' in p) {

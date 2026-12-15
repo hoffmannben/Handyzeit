@@ -122,7 +122,8 @@ function viewLogin() {
     form = `<div class="card stack"><div>${isNew ? 'Lege dich an:' : 'Anmelden als <b>' + esc(data[picked].name) + '</b>'}</div>
       ${isNew ? '<label>Dein Name</label><input id="in-name" maxlength="30">' : ''}
       <label>PIN (mind. 4 Zeichen)</label><input id="in-pin" type="password" autocomplete="off">
-      <button data-act="${isNew ? 'join' : 'login'}">${isNew ? 'Anlegen' : 'Anmelden'}</button></div>`;
+      <button data-act="${isNew ? 'join' : 'login'}">${isNew ? 'Anlegen' : 'Anmelden'}</button>
+      ${!isNew && data[picked === 'a' ? 'b' : 'a'] ? `<div class="muted">PIN vergessen? ${esc(data[picked === 'a' ? 'b' : 'a'].name)} kann sie unter Einstellungen → PIN zurücksetzen.</div>` : ''}</div>`;
   }
   return `<div class="center stack"><h2>Wer bist du?</h2>
     <p class="muted">Ihr seid zu zweit. Jeder legt sich einmal mit Name und PIN an – danach seht ihr gegenseitig eure Handyzeit.</p>
@@ -232,14 +233,24 @@ function viewActivities() {
 }
 
 function viewSettings() {
-  const me = data[auth.slot];
+  const me = data[auth.slot], o = data[other()];
   return `<h2>Einstellungen</h2><div class="card stack">
     <div><label>Name</label><input id="s-name" value="${esc(me.name)}" maxlength="30"></div>
     <div><label>Ausgangswert: Minuten pro Tag, die du bisher am Handy warst</label><input id="s-base" type="number" min="0" max="1440" value="${me.baselineMin}"></div>
     <div><label>Ziel: Minuten pro Tag</label><input id="s-goal" type="number" min="0" max="1440" value="${me.goalMin}"></div>
     <button data-act="save-settings">Speichern</button>
-    ${msg ? `<div class="msg">${esc(msg)}</div>` : ''}
-    <button class="ghost" data-act="logout">Abmelden</button></div>`;
+    <button class="ghost" data-act="logout">Abmelden</button></div>
+    <h2 style="margin-top:24px">PIN</h2>
+    <div class="card stack">
+      <div><label style="margin-top:0">Eigene PIN ändern: neue PIN (mind. 4 Zeichen)</label><input id="p-new" type="password" autocomplete="new-password"></div>
+      <button class="ghost" data-act="change-pin">PIN ändern</button>
+    </div>
+    ${o ? `<div class="card stack" style="margin-top:10px">
+      <div class="muted">${esc(o.name)} hat die PIN vergessen? Hier eine neue PIN für ${esc(o.name)} setzen und ihr/ihm sagen. Danach kann sie/er sie selbst wieder ändern.</div>
+      <div><label>Neue PIN für ${esc(o.name)}</label><input id="p-partner" type="password" autocomplete="off"></div>
+      <button class="ghost" data-act="reset-partner">PIN von ${esc(o.name)} zurücksetzen</button>
+    </div>` : ''}
+    ${msg ? `<div class="msg">${esc(msg)}</div>` : ''}`;
 }
 
 // ---------- Rendering ----------
@@ -281,6 +292,16 @@ document.addEventListener('click', (ev) => {
   if (act === 'save-settings') guarded(async () => {
     await post('settings', authed({ patch: { name: $('#s-name').value, baselineMin: parseInt($('#s-base').value, 10), goalMin: parseInt($('#s-goal').value, 10) } }));
     msg = 'Gespeichert ✓';
+  });
+  if (act === 'change-pin') guarded(async () => {
+    const newPin = $('#p-new').value;
+    await post('change-pin', authed({ newPin }));
+    auth = { slot: auth.slot, pin: newPin }; localStorage.setItem('ht_auth', JSON.stringify(auth));
+    msg = 'PIN geändert ✓';
+  });
+  if (act === 'reset-partner') guarded(async () => {
+    await post('reset-partner', authed({ newPin: $('#p-partner').value }));
+    msg = 'PIN der anderen Person zurückgesetzt ✓';
   });
   if (act === 'add-custom') guarded(async () => {
     const name = $('#c-name').value.trim(), hours = parseFloat($('#c-h').value);
