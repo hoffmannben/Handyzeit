@@ -59,6 +59,13 @@
   .logrow { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
   .logrow input { width: 90px; flex: 0 0 auto; padding: 6px 8px; }
   .pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--good); color: #06121c; font-weight: 600; }
+  .cat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 8px; }
+  .cat summary { cursor: pointer; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; list-style: none; font-weight: 600; }
+  .cat summary::-webkit-details-marker { display: none; }
+  .cat summary::after { content: '▾'; color: var(--muted); transition: transform .15s; }
+  .cat[open] summary::after { transform: rotate(180deg); }
+  .cat summary > span:first-child { flex: 1; }
+  .cat-body { padding: 0 14px 6px; }
   .tag { display: inline-block; font-size: 11px; background: var(--bg); border-radius: 6px; padding: 1px 6px; color: var(--muted); }
   .stack > * + * { margin-top: 12px; }
   .center { max-width: 420px; margin: 40px auto; }
@@ -73,20 +80,58 @@
 
 <script>
 // ---------- Katalog (grobe Richtwerte in Stunden, kein Anspruch auf Genauigkeit) ----------
-const CATALOG = [
-  { id: 'book',    name: 'Ein Buch lesen',                 hours: 6 },
-  { id: 'run5k',   name: 'Vom Sofa auf 5 km laufen',       hours: 15 },
-  { id: 'sql',     name: 'SQL-Grundlagen',                 hours: 30 },
-  { id: 'python',  name: 'Python-Grundlagen',              hours: 60 },
-  { id: 'guitar',  name: 'Gitarre: erste Songs spielen',   hours: 50 },
-  { id: 'draw',    name: 'Zeichnen: Grundlagen',           hours: 40 },
-  { id: 'a2',      name: 'Fremdsprache bis ca. A2',        hours: 150 },
-  { id: 'touch',   name: '10-Finger-System',               hours: 20 },
-  { id: 'cook',    name: '20 neue Rezepte kochen',         hours: 25 },
-  { id: 'fitness', name: 'Kraftsport-Routine aufbauen',    hours: 40 },
-  { id: 'meditate',name: '30 Tage Meditation (je 20 min)', hours: 10 },
-  { id: 'friends', name: 'Zeit mit Freunden (Treffen)',    hours: 2 },
+const CATEGORIES = [
+  { id: 'lernen', name: '📚 Lernen & Wissen', items: [
+    { id: 'book',     name: 'Ein Buch lesen',                         hours: 6 },
+    { id: 'sql',      name: 'SQL-Grundlagen',                         hours: 30 },
+    { id: 'python',   name: 'Python-Grundlagen',                      hours: 60 },
+    { id: 'excel',    name: 'Excel für Fortgeschrittene',             hours: 20 },
+    { id: 'finance',  name: 'Grundlagen Finanzen & Börse',            hours: 25 },
+    { id: 'a2',       name: 'Fremdsprache bis ca. A2',                hours: 150 },
+    { id: 'touch',    name: '10-Finger-System',                       hours: 20 },
+    { id: 'course',   name: 'Einen Online-Kurs abschließen',          hours: 20 },
+    { id: 'history',  name: 'Geschichte/Doku-Reihe durcharbeiten',    hours: 12 },
+  ] },
+  { id: 'sport', name: '🏃 Sport & Gesundheit', items: [
+    { id: 'run5k',    name: 'Vom Sofa auf 5 km laufen',               hours: 15 },
+    { id: 'run10k',   name: '10 km laufen können',                    hours: 35 },
+    { id: 'fitness',  name: 'Kraftsport-Routine aufbauen',            hours: 40 },
+    { id: 'yoga',     name: 'Yoga-Grundlagen',                        hours: 20 },
+    { id: 'swim',     name: 'Schwimmtechnik verbessern',              hours: 15 },
+    { id: 'stretch',  name: '30 Tage Dehnen (je 10 min)',             hours: 5 },
+    { id: 'walk',     name: '30 Tage Spaziergang (je 30 min)',        hours: 15 },
+    { id: 'meditate', name: '30 Tage Meditation (je 20 min)',         hours: 10 },
+  ] },
+  { id: 'kreativ', name: '🎨 Kreativ & Hobbys', items: [
+    { id: 'guitar',   name: 'Gitarre: erste Songs spielen',           hours: 50 },
+    { id: 'piano',    name: 'Klavier: erste Stücke spielen',          hours: 50 },
+    { id: 'draw',     name: 'Zeichnen: Grundlagen',                   hours: 40 },
+    { id: 'photo',    name: 'Fotografie-Grundlagen',                  hours: 20 },
+    { id: 'video',    name: 'Videoschnitt lernen',                    hours: 25 },
+    { id: 'chess',    name: 'Schach: solide Grundlagen',              hours: 30 },
+    { id: 'writing',  name: 'Eine Kurzgeschichte schreiben',          hours: 15 },
+    { id: 'diy',      name: 'Ein DIY-/Bastelprojekt umsetzen',        hours: 10 },
+  ] },
+  { id: 'karriere', name: '💼 Karriere & Projekte', items: [
+    { id: 'project',  name: 'Eigenes Programmierprojekt bauen',       hours: 40 },
+    { id: 'website',  name: 'Portfolio-Website erstellen',            hours: 20 },
+    { id: 'cert',     name: 'Zertifikat vorbereiten (z. B. Cloud)',   hours: 60 },
+    { id: 'exam',     name: 'Für eine Klausur lernen',                hours: 30 },
+    { id: 'cv',       name: 'Lebenslauf & Bewerbung überarbeiten',    hours: 5 },
+    { id: 'network',  name: 'Netzwerken (Events, Kontakte pflegen)',  hours: 10 },
+  ] },
+  { id: 'sozial', name: '🤝 Soziales & Alltag', items: [
+    { id: 'friends',  name: 'Zeit mit Freunden (Treffen)',            hours: 2 },
+    { id: 'family',   name: 'Familie besuchen oder anrufen',          hours: 2 },
+    { id: 'games',    name: 'Spieleabend',                            hours: 3 },
+    { id: 'cook',     name: '20 neue Rezepte kochen',                 hours: 25 },
+    { id: 'mealprep', name: 'Meal-Prep für eine Woche',               hours: 3 },
+    { id: 'declutter',name: 'Wohnung ausmisten',                      hours: 10 },
+    { id: 'volunteer',name: 'Ehrenamt (ein Einsatz)',                 hours: 3 },
+  ] },
 ];
+const CATALOG = CATEGORIES.flatMap((c) => c.items);
+const openCats = new Set();
 const AWAKE_MIN = 16 * 60;
 
 // ---------- State ----------
@@ -242,14 +287,24 @@ function viewActivities() {
   const me = data[auth.slot];
   if (calcMin === null) calcMin = Math.max(15, Math.min(240, me.baselineMin - me.goalMin || 60));
   const chosen = new Set(me.activities.map((a) => a.id));
-  const all = [...CATALOG, ...me.activities.filter((a) => !CATALOG.some((c) => c.id === a.id))];
-  const rows = all.map((a) => {
+  const own = me.activities.filter((a) => !CATALOG.some((c) => c.id === a.id));
+  const row = (a) => {
     const weeks = (a.hours * 60) / calcMin / 7;
     const when = weeks < 1 ? `${Math.max(1, Math.ceil((a.hours * 60) / calcMin))} Tage` : `${weeks.toFixed(1)} Wochen`;
     return `<div class="act"><input type="checkbox" data-act="toggle" data-id="${esc(a.id)}" ${chosen.has(a.id) ? 'checked' : ''}>
       <div class="info"><div>${esc(a.name)}</div><div class="muted">ca. ${a.hours} h Aufwand</div></div>
       <div class="when">${when}</div></div>`;
-  }).join('');
+  };
+  const group = (id, name, items, extra = '') => {
+    const n = items.filter((a) => chosen.has(a.id)).length;
+    return `<details class="cat" data-cat="${id}" ${openCats.has(id) ? 'open' : ''}>
+      <summary><span>${name}</span><span class="muted">${n ? n + ' gewählt · ' : ''}${items.length}</span></summary>
+      <div class="cat-body">${items.map(row).join('') || '<div class="muted" style="padding:8px 0">Noch keine eigenen Aktivitäten.</div>'}${extra}</div></details>`;
+  };
+  const ownForm = `<div class="stack" style="padding:10px 0 4px;border-top:1px solid var(--line)">
+      <div class="flex"><input id="c-name" placeholder="z. B. Podcast starten" maxlength="60"><input id="c-h" type="number" min="1" placeholder="Stunden"></div>
+      <button class="ghost" data-act="add-custom">Eigene Aktivität hinzufügen</button></div>`;
+  const rows = CATEGORIES.map((c) => group(c.id, c.name, c.items)).join('') + group('eigene', '⭐ Eigene Aktivitäten', own, ownForm);
   const picked = me.activities.reduce((s, a) => s + a.hours, 0);
   const yearH = (calcMin * 365) / 60;
   const t = todayStr();
@@ -274,10 +329,7 @@ function viewActivities() {
       <input id="calc" type="range" min="15" max="240" step="15" value="${calcMin}">
       <div class="muted">Pro Jahr sind das ca. <b>${Math.round(yearH)} h</b>. Mein Plan (angehakt): ${picked} h = ca. ${((picked * 60) / calcMin / 7).toFixed(1)} Wochen.</div>
     </div>
-    <div class="card" style="margin-top:10px">${rows}</div>
-    <div class="card stack" style="margin-top:10px"><div>Eigene Aktivität</div>
-      <div class="flex"><input id="c-name" placeholder="z. B. Klavier üben" maxlength="60"><input id="c-h" type="number" min="1" placeholder="Stunden"></div>
-      <button class="ghost" data-act="add-custom">Hinzufügen</button></div>
+    <div class="cats" style="margin-top:10px">${rows}</div>
     <p class="muted">Aufwände sind grobe Richtwerte und je nach Person sehr unterschiedlich.</p>`;
 }
 
@@ -382,6 +434,7 @@ document.addEventListener('click', (ev) => {
   if (act === 'log-clear') guarded(() => post('log', authed({ activityId: el.dataset.id, date: todayStr(), minutes: null })));
   if (act === 'add-custom') guarded(async () => {
     const name = $('#c-name').value.trim(), hours = parseFloat($('#c-h').value);
+    openCats.add('eigene');
     if (!name || !(hours > 0)) throw new Error('Name und Stunden angeben');
     const me = data[auth.slot];
     await post('settings', authed({ patch: { activities: [...me.activities, { id: 'c' + Date.now(), name, hours }] } }));
@@ -401,6 +454,11 @@ document.addEventListener('change', (ev) => {
 document.addEventListener('input', (ev) => {
   if (ev.target.id === 'calc') { calcMin = parseInt(ev.target.value, 10); const y = $('#app'); const pos = ev.target.value; y.innerHTML = viewActivities(); const r = $('#calc'); r.focus(); r.value = pos; }
 });
+
+document.addEventListener('toggle', (ev) => {
+  const d = ev.target; if (!d.dataset || !d.dataset.cat) return;
+  if (d.open) openCats.add(d.dataset.cat); else openCats.delete(d.dataset.cat);
+}, true);
 
 window.addEventListener('hashchange', () => { msg = null; render(); });
 
