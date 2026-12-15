@@ -260,7 +260,10 @@ function personCard(slot) {
     <div class="bars">${bars}</div><div class="bar-labels">${labels}</div>
     <div style="margin-top:10px">
       <div class="row"><span>Ø 7 Tage</span><b>${a7 !== null ? fmt(a7) : '–'}</b></div>
+      <div class="row"><span>Ausgangswert</span><b>${fmt(u.baselineMin)}</b></div>
       <div class="row"><span>Ziel / Tag</span><b>${fmt(u.goalMin)}</b></div>
+      <div class="row"><span>Heute vs. Ziel</span><b class="${today === undefined ? '' : today <= u.goalMin ? 'good' : 'bad'}">${today === undefined ? '–' : (today > u.goalMin ? '+' : '') + fmt(today - u.goalMin)}</b></div>
+      ${goalProgress(u, a7)}
       <div class="row"><span>Pickups heute</span><b class="${pu !== undefined ? (pu <= u.pickupGoal ? 'good' : 'bad') : ''}">${pu !== undefined ? pu : '–'} <span class="muted">/ ${u.pickupGoal}</span></b></div>
       <div class="row"><span>Gewonnen</span><b class="${g >= 0 ? 'good' : 'bad'}">${fmtLong(g)}</b></div>
       <div class="row"><span>Serie im Ziel</span><b>${streak(u)} 🔥</b></div>
@@ -272,12 +275,26 @@ function personCard(slot) {
   </div>`;
 }
 
+// Wie weit vom Ausgangswert Richtung Ziel (auf Basis Ø 7 Tage)
+function goalProgress(u, a7) {
+  const span = u.baselineMin - u.goalMin;
+  if (span <= 0 || a7 === null) return '';
+  const pct = Math.round(((u.baselineMin - a7) / span) * 100);
+  const bar = Math.max(0, Math.min(100, pct));
+  const rest = a7 - u.goalMin;
+  return `<div class="row" style="display:block">
+    <div style="display:flex;justify-content:space-between;gap:8px"><span>Weg zum Ziel</span><b class="${pct >= 100 ? 'good' : pct < 0 ? 'bad' : ''}">${pct} %</b></div>
+    <div class="prog"><div style="width:${bar}%"></div></div>
+    <div class="muted" style="font-size:11.5px">${rest > 0 ? `Ø 7 T. noch ${fmt(rest)} über dem Ziel` : 'Ø 7 T. im Ziel 🎉'}</div></div>`;
+}
+
 function challengeCard() {
   if (!data.a || !data.b) return '';
   const r = weekResult(weekStart(todayStr())), tl = tally();
   const stake = data.shared.stake;
   const val = (s) => r.res[s].avg !== null ? fmt(r.res[s].avg) : '–';
-  let status = 'Noch keine Einträge diese Woche.';
+  const missing = ['a', 'b'].filter((s) => r.res[s].n === 0);
+  let status = missing.length === 2 ? 'Noch keine Einträge diese Woche.' : `${esc(nameOf(missing[0]))} hat diese Woche noch nichts eingetragen.`;
   if (r.valid) status = r.winner === 'tie' ? 'Gleichstand!' : `<b>${esc(nameOf(r.winner))}</b> führt mit ${fmt(Math.abs(r.res.a.avg - r.res.b.avg))} weniger pro Tag`;
   return `<div class="card section" style="margin-top:10px">
     <div style="display:flex;justify-content:space-between;align-items:baseline"><b>🏁 Wochen-Challenge</b><a href="#/erfolge" class="muted">Bilanz ${tl.a} : ${tl.b} →</a></div>
