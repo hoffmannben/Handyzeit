@@ -223,6 +223,20 @@ export async function onRequest({ request, env, params }) {
           shared.teamGoal = { hours: Math.round(g.hours), from: g.from, until: g.until };
         }
       }
+      // Monatsziel: monthGoals['YYYY-MM'] = { type: 'gained' | 'goaldays', target, reward }
+      if ('monthGoal' in p) {
+        const g = p.monthGoal || {};
+        if (typeof g.month !== 'string' || !/^\d{4}-\d{2}$/.test(g.month)) return json({ error: 'Ungültiger Monat' }, 400);
+        shared.monthGoals = shared.monthGoals || {};
+        if (g.delete) delete shared.monthGoals[g.month];
+        else {
+          if (!['gained', 'goaldays'].includes(g.type)) return json({ error: 'Ungültige Zielart' }, 400);
+          if (!isInt(g.target, 1, 100000)) return json({ error: 'Ziel muss eine ganze Zahl über 0 sein' }, 400);
+          shared.monthGoals[g.month] = { type: g.type, target: g.target, reward: cleanStr(g.reward, 80) };
+          const keys = Object.keys(shared.monthGoals).sort();
+          while (keys.length > 36) delete shared.monthGoals[keys.shift()];
+        }
+      }
       await env.PHONE_KV.put('shared', JSON.stringify(shared));
       return json({ ok: true });
     }

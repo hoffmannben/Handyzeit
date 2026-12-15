@@ -64,6 +64,8 @@ let data = { a: null, b: null, shared: { stake: '', teamGoal: null } };
 let calcMin = null;
 let entryDate = null;
 let logDate = null;
+let mgMonth = null;
+let mgDraft = null; // Formularwerte beim Umschalten der Zielart
 const openCats = new Set();
 const nameOf = (slot) => (data[slot] ? data[slot].name : slot === 'a' ? 'Platz 1' : 'Platz 2');
 
@@ -103,6 +105,7 @@ async function refresh() {
     const j = await r.json();
     for (const s of ['a', 'b']) if (j[s]) { j[s].pickups ||= {}; j[s].notes ||= {}; j[s].log ||= {}; j[s].cheers ||= []; j[s].pickupGoal ??= 150; }
     j.shared ||= { stake: '', teamGoal: null };
+    j.shared.monthGoals ||= {};
     data = j;
   } catch (e) {}
 }
@@ -215,6 +218,7 @@ function badgesFor(slot) {
     B('🏁', 'Geschafft', 'Eine Aktivität komplett abgeschlossen', Math.floor(bestShare * 100), 100),
     B('🥇', 'Wochensieger', 'Eine Wochen-Challenge gewonnen', wins, 1),
     B('🏆', 'Seriensieger', '5 Wochen-Challenges gewonnen', wins, 5),
+    B('🎡', 'Belohnung verdient', 'Ein gemeinsames Monatsziel erreicht', Object.keys(data.shared.monthGoals).filter((m) => monthGoalStatus(m).reached).length, 1),
     B('🤚', 'Finger weg', '7 Tage am Stück unter dem Pickup-Ziel', maxPickupRun(u), 7),
     B('📣', 'Motivator', '10-mal den anderen angefeuert', u.cheers.length, 10),
   ];
@@ -288,6 +292,54 @@ function goalProgress(u, a7) {
     <div class="muted" style="font-size:11.5px">${rest > 0 ? `Ø 7 T. noch ${fmt(rest)} über dem Ziel` : 'Ø 7 T. im Ziel 🎉'}</div></div>`;
 }
 
+// ---------- Monatsziel ----------
+const monthOf = (d) => d.slice(0, 7);
+const monthStart = (m) => m + '-01';
+const monthEnd = (m) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo, 0).toLocaleDateString('sv-SE'); };
+const monthName = (m, withYear) => new Date(m + '-15T12:00:00').toLocaleDateString('de-DE', withYear ? { month: 'long', year: 'numeric' } : { month: 'long' });
+const nextMonth = (m) => monthOf(addDays(monthEnd(m), 1));
+const MG_TYPES = { gained: 'Stunden zusammen gewinnen', goaldays: 'Tage im Ziel (zusammen)' };
+function monthGoalStatus(m) {
+  const g = data.shared.monthGoals[m]; if (!g) return null;
+  const from = monthStart(m), to = monthEnd(m);
+  const part = {};
+  for (const s of ['a', 'b']) {
+    const u = data[s];
+    part[s] = !u ? 0 : g.type === 'gained'
+      ? gainedRange(u, from, to) / 60
+      : Object.entries(u.entries).filter(([d, v]) => d >= from && d <= to && v <= u.goalMin).length;
+  }
+  const done = part.a + part.b;
+  const t = todayStr(), ended = to < t;
+  const left = ended ? 0 : daysBetween(t < from ? from : t, to) + 1;
+  return { g, m, part, done, reached: done >= g.target, ended, left, rest: Math.max(0, g.target - done) };
+}
+const mgUnit = (g, v) => g.type === 'gained' ? `${Math.floor(v)} h` : `${v} ${v === 1 ? 'Tag' : 'Tage'}`;
+
+function monthGoalCard() {
+  if (!data.a || !data.b) return '';
+  const m = monthOf(todayStr()), st = monthGoalStatus(m);
+  if (!st) return `<div class="card" style="margin-top:10px"><b>🎡 Monatsziel ${monthName(m)}</b>
+    <div class="muted" style="margin-top:4px">Noch kein gemeinsames Ziel für diesen Monat. Legt eins mit Belohnung fest, z. B. zusammen ins Phantasialand.</div>
+    <a href="#/einstellungen" style="color:var(--a);font-size:14px">Monatsziel festlegen →</a></div>`;
+  const { g, part, done, reached, left, rest } = st;
+  let info;
+  if (reached) info = `<div class="good" style="font-weight:600">Geschafft! 🎉 ${g.reward ? 'Ab zur Belohnung: ' + esc(g.reward) : ''}</div>`;
+  else if (g.type === 'gained') info = `Noch ${left} Tage · zusammen <b>${fmt((rest * 60) / Math.max(1, left))} pro Tag</b> unter dem Ausgangswert bleiben`;
+  else info = `Noch ${left} Tage · ihr braucht noch <b>${mgUnit(g, Math.ceil(rest))} im Ziel</b>${Math.ceil(rest) > left * 2 ? ' <span class="bad">(kaum noch machbar)</span>' : ''}`;
+  const pct = Math.max(0, Math.min(100, (done / g.target) * 100));
+  const share = (s) => done > 0 ? Math.max(0, part[s]) / Math.max(0.0001, Math.max(0, part.a) + Math.max(0, part.b)) * pct : 0;
+  return `<div class="card" style="margin-top:10px${reached ? ';border-color:var(--good)' : ''}">
+    <div style="display:flex;justify-content:space-between;gap:8px"><b>🎡 Monatsziel ${monthName(m)}</b><a href="#/einstellungen" class="muted">ändern</a></div>
+    ${g.reward ? `<div style="margin-top:4px">Belohnung: <b>${esc(g.reward)}</b></div>` : ''}
+    <div class="muted">${MG_TYPES[g.type]}: ${mgUnit(g, g.target)}</div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:6px"><span class="big" style="font-size:22px">${mgUnit(g, Math.max(0, g.type === 'gained' ? Math.floor(done) : done))}</span><span class="muted">von ${mgUnit(g, g.target)} · ${Math.round(pct)} %</span></div>
+    <div class="prog" style="display:flex;height:10px"><div style="width:${share('a').toFixed(1)}%;background:var(--a);border-radius:0"></div><div style="width:${share('b').toFixed(1)}%;background:var(--b);border-radius:0"></div></div>
+    <div class="muted" style="display:flex;gap:14px;margin:2px 0 4px"><span><span class="dot-a"></span>${esc(nameOf('a'))}: ${mgUnit(g, g.type === 'gained' ? Math.floor(part.a) : part.a)}</span><span><span class="dot-b"></span>${esc(nameOf('b'))}: ${mgUnit(g, g.type === 'gained' ? Math.floor(part.b) : part.b)}</span></div>
+    <div class="muted">${info}</div>
+  </div>`;
+}
+
 function challengeCard() {
   if (!data.a || !data.b) return '';
   const r = weekResult(weekStart(todayStr())), tl = tally();
@@ -331,7 +383,7 @@ function viewStart() {
   const o = op(), recv = o ? o.cheers.slice(-4).reverse().filter((c) => Date.now() - new Date(c.at) < 7 * 864e5) : [];
   const hint = me().entries[todayStr()] === undefined ? `<div class="msg">Heute noch nichts eingetragen. <a href="#/eintragen" style="color:var(--a)">Jetzt eintragen →</a></div>` : '';
   return `<h2>Wir zwei</h2><div class="grid2">${personCard('a')}${personCard('b')}</div>
-    ${hint}${challengeCard()}${teamGoalCard()}
+    ${hint}${challengeCard()}${monthGoalCard()}${teamGoalCard()}
     ${recv.length ? `<div class="card feed" style="margin-top:10px"><b>💬 Neu von ${esc(o.name)}</b>${recv.map((c) => cheerLine(c, o.name, me())).join('')}</div>` : ''}`;
 }
 
@@ -562,6 +614,16 @@ function viewAwards() {
       <div class="muted" style="text-align:center;margin-top:4px">Weniger Ø Handyzeit (Mo–So) gewinnt. Gewertet wird ab 3 eingetragenen Tagen pro Person.</div>
     </div>
     <div class="card" style="margin-top:8px">${weeks || '<span class="muted">Noch keine Wochen.</span>'}</div>
+    ${(() => {
+      const ms = Object.keys(data.shared.monthGoals).sort().reverse().filter((m) => m <= monthOf(todayStr()));
+      if (!ms.length) return '';
+      return `<h2 class="section">Monatsziele</h2><div class="card">${ms.map((m) => {
+        const st = monthGoalStatus(m);
+        const res = st.reached ? '<span class="good">✓ geschafft</span>' : st.ended ? '<span class="bad">✗ verpasst</span>' : '<span class="muted">läuft</span>';
+        return `<div class="week"><span>${monthName(m, true)}<br><span class="muted">${esc(st.g.reward || 'ohne Belohnung')}</span></span>
+          <span style="text-align:right">${mgUnit(st.g, st.g.type === 'gained' ? Math.floor(Math.max(0, st.done)) : st.done)} / ${mgUnit(st.g, st.g.target)}<br>${res}</span></div>`;
+      }).join('')}</div>`;
+    })()}
     <h2 class="section">Deine Abzeichen <span class="muted">${myB.filter((b) => b.ok).length} / ${myB.length}</span></h2>
     <div class="badges">${badgeGrid(auth.slot)}</div>
     ${op() ? `<h2 class="section">${esc(op().name)}s Abzeichen <span class="muted">${oB.filter((b) => b.ok).length} / ${oB.length}</span></h2>
@@ -604,6 +666,22 @@ function viewSettings() {
     <div><label>bis</label><input id="tg-until" type="date" min="${todayStr()}" value="${tg ? tg.until : ''}"></div></div>
     ${tg ? `<div class="muted">Läuft seit ${dmy(tg.from)}. Beim Speichern bleibt der Start gleich.</div>` : ''}
     <div class="flex"><button data-act="save-shared">Speichern</button>${tg ? '<button class="ghost" data-act="del-teamgoal">Teamziel löschen</button>' : ''}</div></div>
+
+    <h2 class="section">Monatsziel mit Belohnung</h2><div class="card stack">
+      ${(() => {
+        const cur = monthOf(todayStr()); mgMonth ||= cur;
+        const saved = data.shared.monthGoals[mgMonth], g = mgDraft ? { ...saved, ...mgDraft } : saved;
+        const opts = [cur, nextMonth(cur)].map((m) => `<option value="${m}" ${m === mgMonth ? 'selected' : ''}>${monthName(m, true)}${data.shared.monthGoals[m] ? ' ✓' : ''}</option>`).join('');
+        const type = g ? g.type : 'gained';
+        return `<div class="muted">Ein Ziel für euch beide zusammen. Wenn ihr es schafft, gibt's die Belohnung.</div>
+        <div><label>Monat</label><select id="mg-month">${opts}</select></div>
+        <div><label>Zielart</label><select id="mg-type">${Object.entries(MG_TYPES).map(([k, v]) => `<option value="${k}" ${k === type ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div><label>Ziel (${type === 'gained' ? 'Stunden zusammen' : 'Tage im Ziel, zusammengezählt'})</label><input id="mg-target" type="number" inputmode="numeric" min="1" value="${g ? g.target : ''}" placeholder="${type === 'gained' ? 'z. B. 40' : 'z. B. 30'}"></div>
+        <div><label>Belohnung</label><input id="mg-reward" maxlength="80" value="${esc(g ? g.reward : '')}" placeholder="z. B. Zusammen ins Phantasialand"></div>
+        <div class="muted">${type === 'gained' ? 'Gezählt wird die gewonnene Zeit gegenüber eurem Ausgangswert, beide zusammen.' : 'Gezählt wird jeder Tag, an dem jemand unter seinem Tagesziel bleibt. Bei 31 Tagen sind zusammen höchstens 62 möglich.'}</div>
+        <div class="flex"><button data-act="save-mg">Speichern</button>${saved ? '<button class="ghost" data-act="del-mg">Löschen</button>' : ''}</div>`;
+      })()}
+    </div>
 
     <h2 class="section">Erinnerung am Abend</h2><div class="card stack">${pushBlock}</div>
 
@@ -758,6 +836,14 @@ document.addEventListener('click', (ev) => {
     await post('shared', authed({ patch }));
     toast('Gespeichert ✓');
   });
+  if (act === 'save-mg') guarded(async () => {
+    const target = parseInt($('#mg-target').value, 10);
+    if (!(target > 0)) throw new Error('Bitte ein Ziel eingeben');
+    await post('shared', authed({ patch: { monthGoal: { month: mgMonth, type: $('#mg-type').value, target, reward: $('#mg-reward').value } } }));
+    mgDraft = null;
+    toast(`Monatsziel ${monthName(mgMonth)} gespeichert ✓`);
+  });
+  if (act === 'del-mg') guarded(async () => { await post('shared', authed({ patch: { monthGoal: { month: mgMonth, delete: true } } })); mgDraft = null; toast('Monatsziel gelöscht'); });
   if (act === 'del-teamgoal') guarded(async () => { await post('shared', authed({ patch: { teamGoal: null } })); toast('Teamziel gelöscht'); });
 
   if (act === 'change-pin') guarded(async () => { const newPin = $('#p-new').value; await post('change-pin', authed({ newPin })); saveAuth(auth.slot, newPin); toast('PIN geändert ✓'); });
@@ -814,6 +900,8 @@ document.addEventListener('change', (ev) => {
   }
   if (el.id === 'e-date' && el.value) { entryDate = el.value; render(); }
   if (el.id === 'log-date' && el.value) { logDate = el.value; render(); }
+  if (el.id === 'mg-month') { mgMonth = el.value; mgDraft = null; render(); }
+  if (el.id === 'mg-type') { mgDraft = { type: el.value, target: $('#mg-target').value, reward: $('#mg-reward').value }; render(); }
   if (el.dataset && el.dataset.deadline !== undefined && el.value) {
     guarded(async () => { await setDeadline(el.dataset.deadline, el.value); toast('Zieldatum gespeichert ✓'); });
   }
