@@ -48,6 +48,11 @@
   .act { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
   .act .info { flex: 1; min-width: 0; }
   .act .when { text-align: right; font-size: 14px; white-space: nowrap; }
+  .prog { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin: 6px 0 2px; }
+  .prog > div { height: 100%; background: var(--good); border-radius: 4px; }
+  .logrow { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  .logrow input { width: 90px; flex: 0 0 auto; padding: 6px 8px; }
+  .pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--good); color: #06121c; font-weight: 600; }
   .tag { display: inline-block; font-size: 11px; background: var(--bg); border-radius: 6px; padding: 1px 6px; color: var(--muted); }
   .stack > * + * { margin-top: 12px; }
   .center { max-width: 420px; margin: 40px auto; }
@@ -108,6 +113,21 @@ const authed = (extra) => ({ slot: auth.slot, pin: auth.pin, ...extra });
 function gained(u) { return Object.values(u.entries).reduce((s, m) => s + (u.baselineMin - m), 0); }
 function lastDays(u, n) { const t = todayStr(); return Array.from({ length: n }, (_, i) => { const d = addDays(t, i - (n - 1)); return { d, m: u.entries[d] }; }); }
 function avg(u, n) { const v = lastDays(u, n).filter((x) => x.m !== undefined); return v.length ? v.reduce((s, x) => s + x.m, 0) / v.length : null; }
+// ---------- Aktivitäten-Zeit ----------
+const logOf = (u) => u.log || {};
+const actTotal = (u, id) => Object.values((logOf(u)[id] || {}).days || {}).reduce((s, m) => s + m, 0);
+function actSince(u, id, n) { const from = addDays(todayStr(), -(n - 1)); return Object.entries((logOf(u)[id] || {}).days || {}).filter(([d]) => d >= from).reduce((s, [, m]) => s + m, 0); }
+const actLast = (u, id) => Object.keys((logOf(u)[id] || {}).days || {}).sort().pop() || null;
+const investedAll = (u) => Object.keys(logOf(u)).reduce((s, id) => s + actTotal(u, id), 0);
+const investedSince = (u, n) => Object.keys(logOf(u)).reduce((s, id) => s + actSince(u, id, n), 0);
+function actInfo(u, id) {
+  const a = u.activities.find((x) => x.id === id) || CATALOG.find((x) => x.id === id);
+  return { id, name: a ? a.name : (logOf(u)[id] || {}).name || 'Aktivität', hours: a ? a.hours : null, planned: u.activities.some((x) => x.id === id) };
+}
+const allActIds = (u) => [...new Set([...u.activities.map((a) => a.id), ...Object.keys(logOf(u))])];
+const progBar = (done, hours) => hours ? `<div class="prog"><div style="width:${Math.min(100, (done / (hours * 60)) * 100).toFixed(1)}%"></div></div>` : '';
+const fmtDay = (d) => d === todayStr() ? 'heute' : d === addDays(todayStr(), -1) ? 'gestern' : d.split('-').reverse().slice(0, 2).join('.') + '.';
+
 function streak(u) { let t = todayStr(), n = 0; if (u.entries[t] === undefined) t = addDays(t, -1); while (u.entries[t] !== undefined && u.entries[t] <= u.goalMin) { n++; t = addDays(t, -1); } return n; }
 
 // ---------- Views ----------
@@ -150,6 +170,7 @@ function personCard(slot) {
       <div class="row"><span>Ziel / Tag</span><b>${fmt(u.goalMin)}</b></div>
       <div class="row"><span>Gewonnen</span><b class="${g >= 0 ? 'good' : 'bad'}">${fmtLong(g)}</b></div>
       <div class="row"><span>Serie im Ziel</span><b>${streak(u)} 🔥</b></div>
+      <div class="row"><span>In Aktivitäten (7 T.)</span><b>${fmt(investedSince(u, 7))}</b></div>
     </div></div>`;
 }
 
@@ -201,6 +222,12 @@ function viewLife() {
       <div class="row"><span>Wenn du dein Ziel hältst (${fmt(me.goalMin)} / Tag)</span><b>${Math.round(goalYear / 60)} h pro Jahr</b></div>
       <div class="muted">„Wache Tage“ = Stunden geteilt durch 16 h Wachzeit pro Tag.</div>
     </div>
+    <div class="card stack" style="margin-top:10px">
+      <div class="muted">Davon sinnvoll investiert (gebuchte Zeit in Aktivitäten)</div>
+      <div class="big">${fmtLong(investedAll(me))}</div>
+      ${g > 0 ? `<div class="prog"><div style="width:${Math.min(100, (investedAll(me) / g) * 100).toFixed(1)}%"></div></div>
+      <div class="muted">${Math.round((investedAll(me) / g) * 100)} % der gewonnenen Zeit</div>` : ''}
+    </div>
     ${o ? `<div class="card" style="margin-top:10px"><div class="muted">${esc(o.name)} hat bisher gewonnen</div><div class="big ${gained(o) >= 0 ? 'good' : 'bad'}">${fmtLong(gained(o))}</div></div>` : ''}
     <p style="margin-top:14px"><a href="#/aktivitaeten" style="color:var(--a)">Was kann ich damit machen? →</a></p>`;
 }
@@ -219,7 +246,23 @@ function viewActivities() {
   }).join('');
   const picked = me.activities.reduce((s, a) => s + a.hours, 0);
   const yearH = (calcMin * 365) / 60;
-  return `<h2>Was könnte ich stattdessen tun?</h2>
+  const t = todayStr();
+  const plan = allActIds(me).map((id) => actInfo(me, id)).filter((a) => a.planned || actTotal(me, a.id) > 0);
+  const planHtml = plan.length ? plan.map((a) => {
+    const done = actTotal(me, a.id), today = ((logOf(me)[a.id] || {}).days || {})[t];
+    return `<div class="act" style="display:block">
+      <div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(a.name)}${a.planned ? '' : ' <span class="tag">nicht mehr im Plan</span>'}</span>
+        <span class="muted">${fmt(done)}${a.hours ? ' von ' + a.hours + ' h' : ''}</span></div>
+      ${progBar(done, a.hours)}
+      <div class="logrow"><input type="number" min="1" max="1440" placeholder="Min." data-log-input="${esc(a.id)}">
+        <button class="small" data-act="log-add" data-id="${esc(a.id)}">+ heute</button>
+        ${today !== undefined ? `<span class="muted">heute: ${fmt(today)}</span> <button class="ghost small" data-act="log-clear" data-id="${esc(a.id)}">✕</button>` : ''}
+      </div></div>`;
+  }).join('') : '<span class="muted">Hake unten Aktivitäten an, dann kannst du hier Zeit darauf buchen.</span>';
+  return `<h2>Mein Plan</h2>
+    <div class="card">${planHtml}</div>
+    ${msg ? `<div class="msg">${esc(msg)}</div>` : ''}
+    <h2 style="margin-top:24px">Was könnte ich stattdessen tun?</h2>
     <div class="card stack">
       <label style="margin-top:0">Täglich gesparte Zeit: <b>${fmt(calcMin)}</b></label>
       <input id="calc" type="range" min="15" max="240" step="15" value="${calcMin}">
@@ -230,6 +273,25 @@ function viewActivities() {
       <div class="flex"><input id="c-name" placeholder="z. B. Klavier üben" maxlength="60"><input id="c-h" type="number" min="1" placeholder="Stunden"></div>
       <button class="ghost" data-act="add-custom">Hinzufügen</button></div>
     <p class="muted">Aufwände sind grobe Richtwerte und je nach Person sehr unterschiedlich.</p>`;
+}
+
+function viewPartner() {
+  const o = data[other()];
+  if (!o) return `<h2>Der andere</h2><div class="card muted">Platz ${other() === 'a' ? 1 : 2} ist noch nicht angelegt.</div>`;
+  const items = allActIds(o).map((id) => ({ ...actInfo(o, id), total: actTotal(o, id), week: actSince(o, id, 7), last: actLast(o, id) }))
+    .sort((x, y) => y.week - x.week || (y.last || '').localeCompare(x.last || '') || y.total - x.total);
+  const list = items.length ? items.map((a) => `<div class="act" style="display:block">
+      <div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(a.name)} ${a.week > 0 ? '<span class="pill">aktiv</span>' : ''}${a.planned ? '' : ' <span class="tag">nicht mehr im Plan</span>'}</span>
+        <span class="muted">${fmt(a.total)}${a.hours ? ' von ' + a.hours + ' h' : ''}</span></div>
+      ${progBar(a.total, a.hours)}
+      <div class="muted">Letzte 7 Tage: ${fmt(a.week)} · zuletzt: ${a.last ? fmtDay(a.last) : '–'}</div></div>`).join('')
+    : '<span class="muted">Noch keine Aktivitäten geplant.</span>';
+  return `<h2>Woran arbeitet ${esc(o.name)}?</h2>
+    <div class="grid2">
+      <div class="card"><div class="muted">Investiert (7 Tage)</div><div class="big">${fmt(investedSince(o, 7))}</div></div>
+      <div class="card"><div class="muted">Investiert gesamt</div><div class="big">${fmtLong(investedAll(o))}</div></div>
+    </div>
+    <div class="card" style="margin-top:10px">${list}</div>`;
 }
 
 function viewSettings() {
@@ -254,13 +316,13 @@ function viewSettings() {
 }
 
 // ---------- Rendering ----------
-const ROUTES = { '': ['Start', viewStart], eintragen: ['Eintragen', viewEntry], lebenszeit: ['Lebenszeit', viewLife], aktivitaeten: ['Aktivitäten', viewActivities], einstellungen: ['Einstellungen', viewSettings] };
+const ROUTES = { '': ['Start', viewStart], eintragen: ['Eintragen', viewEntry], lebenszeit: ['Lebenszeit', viewLife], aktivitaeten: ['Aktivitäten', viewActivities], partner: [null, viewPartner], einstellungen: ['Einstellungen', viewSettings] };
 const route = () => (location.hash.replace(/^#\/?/, '') || '');
 
 function render() {
   if (!auth || !data[auth.slot]) { $('#nav').innerHTML = ''; $('#app').innerHTML = viewLogin(); return; }
   const r = route(), cur = ROUTES[r] ? r : '';
-  $('#nav').innerHTML = Object.entries(ROUTES).map(([k, [label]]) => `<a href="#/${k}" class="${k === cur ? 'active' : ''}">${label}</a>`).join('');
+  $('#nav').innerHTML = Object.entries(ROUTES).map(([k, [label]]) => `<a href="#/${k}" class="${k === cur ? 'active' : ''}">${esc(label || (data[other()] ? data[other()].name : 'Der andere'))}</a>`).join('');
   // Eingaben nicht beim Hintergrund-Sync überschreiben
   if (document.activeElement && /INPUT/.test(document.activeElement.tagName) && document.activeElement.type !== 'checkbox' && window._syncing) return;
   $('#app').innerHTML = ROUTES[cur][1]();
@@ -303,6 +365,15 @@ document.addEventListener('click', (ev) => {
     await post('reset-partner', authed({ newPin: $('#p-partner').value }));
     msg = 'PIN der anderen Person zurückgesetzt ✓';
   });
+  if (act === 'log-add') guarded(async () => {
+    const id = el.dataset.id, me = data[auth.slot], t = todayStr();
+    const add = parseInt(document.querySelector(`[data-log-input="${id}"]`).value, 10);
+    if (!(add > 0)) throw new Error('Bitte Minuten eingeben');
+    const cur = ((logOf(me)[id] || {}).days || {})[t] || 0;
+    await post('log', authed({ activityId: id, name: actInfo(me, id).name, date: t, minutes: Math.min(1440, cur + add) }));
+    msg = `${fmt(add)} auf „${actInfo(me, id).name}“ gebucht ✓`;
+  });
+  if (act === 'log-clear') guarded(() => post('log', authed({ activityId: el.dataset.id, date: todayStr(), minutes: null })));
   if (act === 'add-custom') guarded(async () => {
     const name = $('#c-name').value.trim(), hours = parseFloat($('#c-h').value);
     if (!name || !(hours > 0)) throw new Error('Name und Stunden angeben');

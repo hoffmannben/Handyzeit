@@ -27,6 +27,7 @@ const pub = (u) =>
     goalMin: u.goalMin,
     entries: u.entries,
     activities: u.activities,
+    log: u.log || {},
   };
 
 const isInt = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
@@ -75,6 +76,7 @@ export async function onRequest({ request, env, params }) {
         goalMin: 120,
         entries: {},
         activities: [],
+        log: {},
       };
       await save(env, slot, user);
       return json({ ok: true });
@@ -112,6 +114,29 @@ export async function onRequest({ request, env, params }) {
       tUser.salt = randomSalt();
       tUser.pinHash = await sha(tUser.salt + newPin);
       await save(env, target, tUser);
+      return json({ ok: true });
+    }
+
+    // Zeit auf eine Aktivität buchen: log[id] = { name, days: { 'YYYY-MM-DD': minuten } }
+    if (action === 'log') {
+      const id = cleanStr(body.activityId, 40);
+      const name = cleanStr(body.name, 60);
+      const { date, minutes } = body;
+      if (!id) return json({ error: 'Aktivität fehlt' }, 400);
+      if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: 'Ungültiges Datum' }, 400);
+      user.log = user.log || {};
+      if (!user.log[id]) {
+        if (Object.keys(user.log).length >= 60) return json({ error: 'Zu viele Aktivitäten' }, 400);
+        user.log[id] = { name: name || id, days: {} };
+      }
+      if (name) user.log[id].name = name;
+      if (minutes === null) delete user.log[id].days[date];
+      else {
+        if (!isInt(minutes, 0, 1440)) return json({ error: 'Minuten müssen zwischen 0 und 1440 liegen' }, 400);
+        user.log[id].days[date] = minutes;
+      }
+      if (!Object.keys(user.log[id].days).length) delete user.log[id];
+      await save(env, slot, user);
       return json({ ok: true });
     }
 
